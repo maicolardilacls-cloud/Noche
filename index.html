@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Turno en la Noche - Prototipo (Completo)</title>
+<title>Turno en la Noche - Prototipo (Final)</title>
 <style>
   body{font-family:Inter,system-ui,Segoe UI,Arial;margin:0;background:#0f172a;color:#e6eef8;display:flex;flex-direction:column;align-items:center;padding:20px}
   .container{max-width:920px;width:100%}
@@ -28,10 +28,10 @@
   .success{color:#b6f0c6}
   .hidden{display:none}
   .big{font-size:24px;font-weight:700}
-  /* End screen styling */
   #endScreen{position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.88); display:none; color:white; z-index:2000; align-items:center; justify-content:center; text-align:center;}
   #endScreen .panel{background:#111; padding:30px; border-radius:16px; width:90%; max-width:480px; box-shadow:0 10px 30px rgba(0,0,0,.7);}
   #timerEl{font-weight:700}
+  .small-muted{font-size:12px;color:#7f98aa}
 </style>
 </head>
 <body>
@@ -46,12 +46,12 @@
       <div style="flex:1">
         <div class="label">Fatiga</div>
         <div class="bar" title="Fatiga actual">
-          <div id="fatigaMeter" class="meter" style="width:10%"></div>
+          <div id="fatigaMeter" class="meter" style="width:30%"></div>
         </div>
         <div class="small" id="fatigaValue">Fatiga: 30%</div>
       </div>
 
-      <div style="width:260px">
+      <div style="width:320px">
         <div class="label">Recursos</div>
         <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
           <button id="btnCafe">Tomar café ☕</button>
@@ -64,6 +64,9 @@
         </div>
         <div class="small" style="margin-top:6px">
           Tiempo restante: <span id="timerEl">04:00</span>
+        </div>
+        <div class="small-muted" style="margin-top:6px">
+          Nota: cada pausa consume 5 segundos del cronómetro real.
         </div>
       </div>
     </div>
@@ -100,11 +103,12 @@
       <div class="small">Reporte rápido</div>
       <div>Fatiga promedio: <span id="fatAvg">—</span></div>
       <div>Tasa de fallos: <span id="failRate">—</span></div>
+      <div class="small" style="margin-top:6px">Meta para ganar: <strong>100 tareas</strong> y <strong>fatiga &lt; 30%</strong> al terminar.</div>
     </div>
   </div>
 
   <div style="margin-top:16px;color:#9fb0c3">
-    Consejos: siesta corta (20–30 min) reduce fatiga sin afectar productividad; la cafeína ayuda a corto plazo; priorizar pausas y buena iluminación.
+    Consejos: siesta corta (20–30 min) reduce fatiga; la cafeína ayuda a corto plazo; priorizar pausas y buena iluminación.
   </div>
 </div>
 
@@ -126,12 +130,12 @@
     <p><strong>Objetivo:</strong> Termina tu turno nocturno sin llegar a fatiga extrema ni cometer errores.</p>
     <ul>
       <li>☕ <b>Tomar café:</b> Reduce fatiga temporalmente.</li>
-      <li>💤 <b>Siesta 20 min:</b> Restaura energía, pero consume tiempo.</li>
-      <li>⏸️ <b>Pausa 5 min:</b> Recupera un poco de energía.</li>
-      <li>📋 <b>Realizar tarea:</b> Ganas puntos, pero aumentas la fatiga.</li>
+      <li>💤 <b>Siesta 20 min:</b> Restaura energía, pero consume tiempo interno y no penaliza.</li>
+      <li>⏸️ <b>Pausa 5 min:</b> Recupera un poco de energía y consume 5 segundos reales del cronómetro.</li>
+      <li>📋 <b>Realizar tarea:</b> Ganas puntos (cada tarea completada suma 1).</li>
       <li>⚡ <b>Prueba de reacción:</b> Evalúa tu nivel de atención.</li>
     </ul>
-    <p>Si la fatiga llega al máximo, aumenta el riesgo de errores laborales.</p>
+    <p>Para ganar: al terminar el cronómetro (0s) debes tener <strong>≥100 tareas</strong> y <strong>fatiga &lt; 30%</strong>.</p>
     <button onclick="cerrarGuia()" style="background:#ff8800; color:white; border:none; padding:10px 20px; border-radius:10px; cursor:pointer; margin-top:10px;">Cerrar guía</button>
   </div>
 </div>
@@ -152,9 +156,9 @@
 (function(){
   // ---------- Estado del juego ----------
   let fatiga = 30; // 0-100
-  let timeMinutes = 0;
-  let tasks = [];
-  let completed = 0;
+  let timeMinutes = 0;           // tiempo "interno" del turno (minutos)
+  let tasks = [];                // tareas activas
+  let completed = 0;             // tareas completadas (contador para la meta 100)
   let incidents = 0;
   let cafeCount = 3;
   let siestaCount = 2;
@@ -163,7 +167,7 @@
   let turn = 1;
 
   // Temporizador de partida (4 minutos reales)
-  let partidaDuracion = 240; // segundos
+  const partidaDuracion = 240; // segundos
   let tiempoRestante = partidaDuracion;
   let timerInterval = null;
   let gameEnded = false;
@@ -227,6 +231,8 @@
     fatAvgEl.textContent = avg;
     const fails = (incidents + completed) ? Math.round( (incidents / (incidents+completed))*100 ) + '%' : '—';
     failRate.textContent = fails;
+    completedEl.textContent = completed;
+    incidentsEl.textContent = incidents;
   }
 
   function logMessage(txt, urgent=false){
@@ -235,11 +241,10 @@
   }
 
   function spawnTasks(n=3){
-    // Si el juego ya terminó, no generar más tareas
     if(gameEnded) return;
     for(let i=0;i<n;i++){
       const difficulty = 1 + Math.floor(Math.random()*3); // 1..3
-      const timeLimit = 20 + difficulty*10; // minutes
+      const timeLimit = 20 + difficulty*10; // minutes (internos)
       tasks.push({id:Date.now()+Math.random(),name:'Tarea ' + (tasks.length+1), difficulty, timeLeft:timeLimit, started:false});
     }
     renderTasks();
@@ -266,52 +271,49 @@
     if(gameEnded) return;
     const t = tasks[idx];
     if(!t) return;
+
     // Probabilidad de error depende de fatiga y dificultad
-    const baseFail = 0.5 * t.difficulty; // base
+    const baseFail = 0.5 * t.difficulty;
     const fatigaFactor = (fatiga/100) * 1.8;
     const probFail = Math.min(0.99, baseFail + fatigaFactor);
     const rnd = Math.random();
-    // simulate time spent
+
+    // simulate time spent (interno)
     const minutosGastados = 10 * t.difficulty;
     timeMinutes += minutosGastados;
     advanceTimeEffects(minutosGastados, false);
 
     if(rnd < probFail){
-      // error -> incidente
       incidents++;
       incidentsEl.textContent = incidents;
-      // los incidentes aumentan fatiga levemente
-      setFatiga(fatiga + 8);
+      setFatiga(fatiga + 8); // penalización leve
       logMessage(`Incidente: error en ${t.name} por fatiga (prob ${Math.round(probFail*100)}%).`, true);
     } else {
       completed++;
       completedEl.textContent = completed;
       logMessage(`Completaste ${t.name} correctamente. ¡Buen manejo!`, false);
-      // éxito reduce un poco la fatiga por satisfacción
       setFatiga(fatiga - 3);
+      // tras completar, generamos una nueva tarea para mantener flujo
+      if(tasks.length < 4 && Math.random() < 0.9) spawnTasks(1);
     }
-    // remove task
+
+    // remove
     tasks.splice(idx,1);
     renderTasks();
     updateScoreboard();
-
-    // Si no quedan tareas y el tiempo aún no terminó puede considerarse buen desempeño,
-    // pero la victoria por tiempo es la condición principal (4 minutos).
   }
 
   /**
    * advanceTimeEffects(minutes, isResting)
-   * - minutes: número de minutos que avanzan
+   * - minutes: número de minutos internos que avanzan
    * - isResting: si true => no subir fatiga ni vencer tareas (pausa/siesta)
    */
   function advanceTimeEffects(minutes, isResting = false){
-    // Si el juego terminó, no hacer nada
     if(gameEnded) return;
 
     // Aumenta fatiga con el paso del tiempo solo si no estamos en descanso
     if(!isResting){
-      // fórmula moderada para incrementar fatiga
-      const inc = 6 * (minutes/10) * (1 + Math.random()*0.6); // ajustable
+      const inc = 6 * (minutes/10) * (1 + Math.random()*0.6);
       setFatiga(fatiga + inc);
     }
 
@@ -323,10 +325,8 @@
         const span = document.getElementById('t_'+idx);
         if(span) span.textContent = t.timeLeft;
         if(t.timeLeft <= 0){
-          // auto-fail si se vence
           incidents++;
           incidentsEl.textContent = incidents;
-          // penalización por tarea vencida
           setFatiga(fatiga + 9);
           logMessage(`❌ Incidente: ${t.name} venció el tiempo por exceso de carga.`, true);
           tasks.splice(idx, 1);
@@ -335,7 +335,6 @@
       }
     }
 
-    // Actualizar scoreboard si corresponde
     updateScoreboard();
   }
 
@@ -344,7 +343,6 @@
     if(gameEnded) return;
     if(cafeCount<=0){ logMessage('No tienes más café disponible.'); return; }
     cafeCount--; cafeCountEl.textContent = cafeCount;
-    // Café reduce fatiga temporalmente
     setFatiga(fatiga - 12);
     logMessage('Tomaste café: mejora temporal de alerta. Recuerda no depender solo de cafeína.');
   };
@@ -353,28 +351,37 @@
     if(gameEnded) return;
     if(siestaCount<=0){ logMessage('No tienes más siestas programadas.'); return; }
     siestaCount--; siestaCountEl.textContent = siestaCount;
-    // Siesta consume tiempo real en el turno, pero no debería penalizar tareas ni incrementar fatiga
-    timeMinutes += 20;
-    advanceTimeEffects(20, true); // modo descanso
-    // Restauración más significativa
-    setFatiga(fatiga - 15);
+    timeMinutes += 20;              // avance interno
+    advanceTimeEffects(20, true);   // modo descanso: no penaliza
+    setFatiga(fatiga - 15);         // restauración significativa
     logMessage('Hiciste una siesta corta: restauración significativa de fatiga. (20 min)');
   };
 
+  // PAUSA: resta fatiga, avanza 5 minutos internos (si deseas) Y consume 5 segundos del cronómetro real
   btnPausa.onclick = () => {
     if(gameEnded) return;
-    timeMinutes += 5;
-    // Pausa no debe incrementar fatiga ni vencer tareas
-    advanceTimeEffects(5, true);
+    // Si el cronómetro ya llegó a 0, no hacer nada
+    if(tiempoRestante <= 0) return;
+
+    timeMinutes += 5;               // avance interno
+    advanceTimeEffects(5, true);    // modo descanso: no penaliza internamente
     setFatiga(fatiga - 6);
     logMessage('Tomaste una pausa breve: recuperación sin penalización.');
+
+    // Reducir 5 segundos del cronómetro real
+    tiempoRestante = Math.max(0, tiempoRestante - 5);
+    timerEl.textContent = formatTime(tiempoRestante);
+
+    // Si el timer llegó a 0 por la pausa, evaluar fin
+    if(tiempoRestante <= 0) {
+      evaluarFinPorTiempo();
+    }
   };
 
   advanceBtn.onclick = () => {
     if(gameEnded) return;
     timeMinutes += 10;
     advanceTimeEffects(10, false);
-    // Generar nuevas tareas ocasionalmente
     if(Math.random() < 0.6 && tasks.length < 4){ spawnTasks(1); }
     logMessage('Avanzaste 10 minutos del turno.');
   };
@@ -397,20 +404,16 @@
     btnPress.disabled = true;
     reactionResult.textContent = '';
     minigameMsg.textContent = 'Espera...';
-    // random wait 1-3s
     const wait = 1000 + Math.random()*2000;
     waitingForGo = true;
     setTimeout(()=>{
-      // reaction window depende de fatiga (mayor fatiga => peor ventana)
-      const baseWindow = 800; // ms baseline
-      const windowMs = Math.max(300, baseWindow - (fatiga * 12)); // ajustado
+      const baseWindow = 800;
+      const windowMs = Math.max(300, baseWindow - (fatiga * 12));
       minigameMsg.textContent = 'GO! Presiona ahora';
       goTime = performance.now();
       btnPress.disabled = false;
-      // auto fail si no presiona en la ventana
       setTimeout(()=>{
         if(btnPress.disabled===false){
-          // no presionó en el tiempo
           btnPress.disabled = true;
           testPending = false;
           btnStartTest.disabled = false;
@@ -435,7 +438,6 @@
     reactionResult.textContent = 'Tu tiempo de reacción: ' + rtRounded + ' ms';
     const threshold = Math.max(300, 600 - fatiga*5);
     if(rt > threshold){
-      // reacción lenta
       incidents++; incidentsEl.textContent = incidents;
       logMessage('Reacción lenta: la fatiga afecta tus tiempos de respuesta. Considera siesta o pausas.', true);
       setFatiga(fatiga + 8);
@@ -454,7 +456,6 @@
   }
 
   function iniciarTemporizador(){
-    // Asegurar reinicio si ya había uno
     clearInterval(timerInterval);
     tiempoRestante = partidaDuracion;
     timerEl.textContent = formatTime(tiempoRestante);
@@ -463,32 +464,36 @@
       tiempoRestante--;
       timerEl.textContent = formatTime(tiempoRestante);
 
-      // cada 30 segundos aproximadamente generar un pequeño avance temporal
-      // (esto es opcional; aquí solo actualizamos la visual)
       if(tiempoRestante <= 0){
         clearInterval(timerInterval);
-        if(!gameEnded){
-          mostrarFin("🎉 Turno completado", "Has logrado completar los 4 minutos del turno. ¡Buena gestión de la energía!");
-        }
+        evaluarFinPorTiempo();
       }
     }, 1000);
+  }
+
+  // ---------- Evaluar fin por tiempo ----------
+  // Condiciones de victoria definidas: al terminar el tiempo (0s) -> completed >= 100 AND fatiga < 30%
+  function evaluarFinPorTiempo(){
+    if(gameEnded) return;
+    if(completed >= 100 && fatiga < 30){
+      mostrarFin("🎉 ¡Victoria!", `Has completado ${completed} tareas y tu fatiga es ${fatiga}%. Cumpliste las condiciones de victoria.`);
+    } else {
+      mostrarFin("❌ Derrota", `Al terminar el tiempo: tareas completadas = ${completed}, fatiga = ${fatiga}%. No cumpliste las condiciones de victoria.`);
+    }
   }
 
   // ---------- Mostrar fin del juego ----------
   function mostrarFin(title, msg){
     gameEnded = true;
-    // detener timers
     clearInterval(timerInterval);
 
-    // desactivar botones (mantener el reinicio habilitado)
-    document.querySelectorAll("button").forEach(b => {
-      b.disabled = true;
-      b.style.opacity = '0.9';
-    });
-    // habilitar el botón reiniciar en la pantalla de fin
-    btnRestart.disabled = false;
+    // desactivar todos los botones (mantener reinicio)
+    document.querySelectorAll("button").forEach(b => b.disabled = true);
 
-    // mostrar mensaje
+    // habilitar sólo reinicio
+    btnRestart.disabled = false;
+    document.getElementById('btnRestart').disabled = false;
+
     endTitle.textContent = title;
     endMsg.textContent = msg;
     endScreen.style.display = 'flex';
@@ -520,11 +525,9 @@
     minigameMsg.textContent = 'Presiona "Iniciar prueba" para comenzar';
     document.getElementById('guia').style.display = 'flex';
 
-    // generar tareas iniciales
     spawnTasks(3);
     setFatiga(fatiga);
 
-    // iniciar temporizador de 4 minutos
     iniciarTemporizador();
     logMessage('Turno iniciado. Administra tu fatiga y toma decisiones seguras.');
   }
@@ -533,13 +536,11 @@
   window.cerrarGuia = function(){ document.getElementById('guia').style.display='none'; };
   window.abrirGuia = function(){ document.getElementById('guia').style.display='flex'; };
 
-  // iniciar
+  // iniciar juego
   start();
-
-  // seguridad: cuando la ventana pierde foco no detener el timer (se cuenta tiempo real)
-  // Puedes añadir listeners adicionales si quieres pausar en background.
 
 })();
 </script>
 </body>
 </html>
+
